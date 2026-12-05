@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Search, SlidersHorizontal } from "lucide-react";
+import { Search, SlidersHorizontal, ChevronLeft, ChevronRight } from "lucide-react";
 import { categories, contactInfo } from "../data/mockData";
 import { useVehicles } from "../hooks/useVehicles";
 import { formatCurrency } from "../lib/format";
@@ -22,6 +22,26 @@ export const Inventory = () => {
       String(vehicle.year || "").includes(searchTerm);
     return matchesCategory && matchesSearch;
   });
+
+  const detailImages = selectedVehicle
+    ? Array.isArray(selectedVehicle.images) && selectedVehicle.images.length > 0
+      ? selectedVehicle.images
+      : selectedVehicle.image_url
+        ? [selectedVehicle.image_url]
+        : []
+    : [];
+
+  const showPreviousImage = () => {
+    setActiveImageIndex((index) =>
+      index === 0 ? detailImages.length - 1 : index - 1
+    );
+  };
+
+  const showNextImage = () => {
+    setActiveImageIndex((index) =>
+      index === detailImages.length - 1 ? 0 : index + 1
+    );
+  };
 
   return (
     <section id="inventario" className="py-20 bg-gradient-to-b from-black via-gray-900 to-black">
@@ -129,32 +149,50 @@ export const Inventory = () => {
           onClick={() => setSelectedVehicle(null)}
         >
           <div
-            className="bg-gray-900 border border-gray-800 rounded-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto"
+            className="bg-gray-900 border border-gray-800 rounded-2xl max-w-6xl w-full max-h-[95vh] overflow-y-auto"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="relative">
-              <img
-                src={
-                  (Array.isArray(selectedVehicle.images) &&
-                    selectedVehicle.images[activeImageIndex]) ||
-                  selectedVehicle.image_url
-                }
-                alt={`${selectedVehicle.brand} ${selectedVehicle.model}`}
-                className="w-full h-80 object-cover rounded-t-2xl"
-              />
+            <div className="relative flex h-[48vh] min-h-64 max-h-[72vh] items-center justify-center overflow-hidden rounded-t-2xl bg-black sm:h-[62vh]">
+              {detailImages.length > 0 ? (
+                <img
+                  src={detailImages[activeImageIndex]}
+                  alt={`${selectedVehicle.brand} ${selectedVehicle.model} - foto ${activeImageIndex + 1}`}
+                  className="h-full w-full object-contain"
+                />
+              ) : (
+                <div className="text-gray-400">No hay fotos disponibles</div>
+              )}
               <button
                 onClick={() => setSelectedVehicle(null)}
+                aria-label="Cerrar detalles"
                 className="absolute top-4 right-4 bg-black/70 backdrop-blur-sm text-white p-2 rounded-full hover:bg-black transition-colors"
               >
                 ✕
               </button>
-              {Array.isArray(selectedVehicle.images) &&
-                selectedVehicle.images.length > 1 && (
-                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
-                    {selectedVehicle.images.map((_, idx) => (
+              {detailImages.length > 1 && (
+                <>
+                  <button
+                    type="button"
+                    onClick={showPreviousImage}
+                    aria-label="Ver foto anterior"
+                    className="absolute left-3 top-1/2 -translate-y-1/2 rounded-full bg-black/65 p-2 text-white shadow-lg transition hover:bg-black/90 sm:left-5 sm:p-3"
+                  >
+                    <ChevronLeft size={26} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={showNextImage}
+                    aria-label="Ver foto siguiente"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full bg-black/65 p-2 text-white shadow-lg transition hover:bg-black/90 sm:right-5 sm:p-3"
+                  >
+                    <ChevronRight size={26} />
+                  </button>
+                  <div className="absolute bottom-3 left-1/2 flex -translate-x-1/2 gap-2">
+                    {detailImages.map((_, idx) => (
                       <button
                         key={idx}
                         onClick={() => setActiveImageIndex(idx)}
+                        aria-label={`Ver foto ${idx + 1}`}
                         className={`w-2.5 h-2.5 rounded-full transition-colors ${
                           idx === activeImageIndex
                             ? "bg-orange-500"
@@ -163,7 +201,11 @@ export const Inventory = () => {
                       />
                     ))}
                   </div>
-                )}
+                  <div className="absolute bottom-3 right-4 rounded-full bg-black/65 px-3 py-1 text-xs text-white">
+                    {activeImageIndex + 1} / {detailImages.length}
+                  </div>
+                </>
+              )}
             </div>
 
             <div className="p-8">
