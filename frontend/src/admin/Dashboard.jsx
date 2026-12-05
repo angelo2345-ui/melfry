@@ -76,6 +76,19 @@ const buildMonthlyData = (payments) => {
   return buckets;
 };
 
+const MonthlyRevenueTooltip = ({ active, payload, label, currency }) => {
+  if (!active || !payload?.length) return null;
+
+  return (
+    <div className="pointer-events-none rounded-xl border border-border bg-card px-3 py-2 shadow-lg">
+      <p className="text-xs font-medium text-muted-foreground">{label}</p>
+      <p className="mt-1 text-sm font-semibold text-foreground">
+        Ingresos: {formatCurrency(payload[0].value, currency)}
+      </p>
+    </div>
+  );
+};
+
 export const Dashboard = () => {
   const { currency } = useCurrency();
   const [loading, setLoading] = useState(true);
@@ -288,10 +301,19 @@ export const Dashboard = () => {
             <div className="h-72">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={monthlyData}>
-                  <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
-                  <XAxis dataKey="label" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    stroke="hsl(var(--border))"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="label"
+                    stroke="hsl(var(--muted-foreground))"
+                    tickLine={false}
+                    axisLine={false}
+                  />
                   <YAxis
-                    stroke="var(--muted-foreground)"
+                    stroke="hsl(var(--muted-foreground))"
                     tickLine={false}
                     axisLine={false}
                     width={90}
@@ -299,16 +321,14 @@ export const Dashboard = () => {
                   />
                   <Tooltip
                     cursor={{ fill: "rgba(249,115,22,0.08)" }}
-                    contentStyle={{
-                      background: "var(--card)",
-                      border: "1px solid var(--border)",
-                      borderRadius: "0.75rem",
-                      color: "#fff",
-                    }}
-                    labelStyle={{ color: "var(--muted-foreground)" }}
-                    formatter={(value) => [formatCurrency(value, currency), "Ingresos"]}
+                    content={<MonthlyRevenueTooltip currency={currency} />}
+                    wrapperStyle={{ zIndex: 20, outline: "none" }}
                   />
-                  <Bar dataKey="total" fill="var(--primary)" radius={[6, 6, 0, 0]} />
+                  <Bar
+                    dataKey="total"
+                    fill="hsl(var(--primary))"
+                    radius={[6, 6, 0, 0]}
+                  />
                 </BarChart>
               </ResponsiveContainer>
             </div>
