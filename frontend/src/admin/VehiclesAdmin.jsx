@@ -1,5 +1,15 @@
 import React, { useState, useEffect, useRef } from "react";
-import { Plus, Pencil, Trash2, Search, Car, Upload, X, Image as ImageIcon } from "lucide-react";
+import {
+  Plus,
+  Pencil,
+  Trash2,
+  Search,
+  Car,
+  Upload,
+  X,
+  GripVertical,
+  Image as ImageIcon,
+} from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency } from "../lib/format";
 import { useCurrency } from "../context/CurrencyContext";
@@ -72,9 +82,9 @@ export const VehiclesAdmin = () => {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
-  const [imageFiles, setImageFiles] = useState([]);
+  const [imageItems, setImageItems] = useState([]);
+  const [draggedImageIndex, setDraggedImageIndex] = useState(null);
   const [uploadingImages, setUploadingImages] = useState(false);
-  const [previewUrls, setPreviewUrls] = useState([]);
   const fileInputRef = useRef(null);
 
   const loadVehicles = async () => {
@@ -110,14 +120,18 @@ export const VehiclesAdmin = () => {
     setEditingId(null);
     setForm(emptyForm);
     setFormError("");
-    setImageFiles([]);
-    setPreviewUrls([]);
+    setImageItems([]);
+    setDraggedImageIndex(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
     setModalOpen(true);
   };
 
   const openEdit = (vehicle) => {
-    const existingImages = Array.isArray(vehicle.images) ? vehicle.images : [];
+    const existingImages = Array.isArray(vehicle.images) && vehicle.images.length > 0
+      ? vehicle.images
+      : vehicle.image_url
+        ? [vehicle.image_url]
+        : [];
     setEditingId(vehicle.id);
     setForm({
       brand: vehicle.brand || "",
@@ -138,45 +152,85 @@ export const VehiclesAdmin = () => {
       featured: Boolean(vehicle.featured),
     });
     setFormError("");
-    setImageFiles([]);
-    setPreviewUrls(existingImages);
+    setImageItems(
+      existingImages.map((url, index) => ({
+        id: `existing-${index}-${url}`,
+        url,
+        file: null,
+      }))
+    );
+    setDraggedImageIndex(null);
     if (fileInputRef.current) fileInputRef.current.value = "";
     setModalOpen(true);
   };
 
-  const handleImageSelect = (e) => {
+  const handleImageSelect = async (e) => {
     const files = Array.from(e.target.files || []);
+    e.target.value = "";
     if (files.length === 0) return;
 
+    const validationErrors = [];
     const validFiles = files.filter((f) => {
       if (!f.type.startsWith("image/")) {
-        setFormError(`"${f.name}" no es una imagen válida.`);
+        validationErrors.push(`"${f.name}" no es una imagen válida.`);
         return false;
       }
       if (f.size > 5 * 1024 * 1024) {
-        setFormError(`"${f.name}" supera el límite de 5 MB.`);
+        validationErrors.push(`"${f.name}" supera el límite de 5 MB.`);
         return false;
       }
       return true;
     });
 
-    if (validFiles.length === 0) return;
+    if (validFiles.length === 0) {
+      setFormError(validationErrors.join(" "));
+      return;
+    }
 
-    setFormError("");
-    setImageFiles((prev) => [...prev, ...validFiles]);
+    setFormError(validationErrors.join(" "));
 
-    validFiles.forEach((file) => {
+    const newItems = await Promise.all(validFiles.map((file) => new Promise((resolve) => {
       const reader = new FileReader();
-      reader.onload = () => {
-        setPreviewUrls((prev) => [...prev, reader.result]);
-      };
+      reader.onload = () =>
+        resolve({
+          id: `${Date.now()}-${Math.random().toString(36).slice(2, 10)}`,
+          url: reader.result,
+          file,
+        });
       reader.readAsDataURL(file);
-    });
+    })));
+    setImageItems((prev) => [...prev, ...newItems]);
   };
 
   const removeImage = (index) => {
-    setPreviewUrls((prev) => prev.filter((_, i) => i !== index));
-    setImageFiles((prev) => prev.filter((_, i) => i !== index));
+    setImageItems((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const moveImage = (fromIndex, toIndex) => {
+    if (fromIndex === null || fromIndex === toIndex) return;
+    setImageItems((items) => {
+      if (fromIndex < 0 || fromIndex >= items.length || toIndex < 0 || toIndex >= items.length) {
+        return items;
+      }
+      const reordered = [...items];
+      const [moved] = reordered.splice(fromIndex, 1);
+      reordered.splice(toIndex, 0, moved);
+      return reordered;
+    });
+  };
+
+  const handleImageDrop = (e, targetIndex) => {
+    e.preventDefault();
+    const sourceIndex = Number(e.dataTransfer.getData("text/plain"));
+    moveImage(
+      Number.isNaN(sourceIndex) ? draggedImageIndex : sourceIndex,
+      targetIndex
+    );
+    setDraggedImageIndex(null);
+  };
+
+  const moveImageToCover = (index) => {
+    moveImage(index, 0);
   };
 
   const uploadOneImage = async (file) => {
@@ -206,17 +260,13 @@ export const VehiclesAdmin = () => {
     setFormError("");
     setSaving(true);
 
-    // Subir nuevas imágenes y combinar con las existentes
-    const existingUrls = previewUrls.filter(
-      (url) => !url.startsWith("data:")
-    );
-    let allImages = [...existingUrls];
-
-    if (imageFiles.length > 0) {
+    let allImages = [];
+    if (imageItems.length > 0) {
       setUploadingImages(true);
       try {
-        const uploadedUrls = await Promise.all(imageFiles.map(uploadOneImage));
-        allImages = [...allImages, ...uploadedUrls];
+        allImages = await Promise.all(
+          imageItems.map((item) => item.file ? uploadOneImage(item.file) : item.url)
+        );
       } catch (err) {
         setFormError(err.message);
         setSaving(false);
@@ -241,7 +291,7 @@ export const VehiclesAdmin = () => {
       deposit: toNumber(form.deposit),
       currency_code: "USD",
       status: form.status,
-      image_url: allImages[0] || form.image_url || null,
+      image_url: allImages[0] || null,
       images: allImages,
       specs: form.specs
         .split(",")
@@ -543,9 +593,9 @@ export const VehiclesAdmin = () => {
 
           <div>
             <label className="block text-sm font-medium text-foreground/80 mb-2">
-              Fotos del vehículo {previewUrls.length > 0 && (
+              Fotos del vehículo {imageItems.length > 0 && (
                 <span className="text-muted-foreground font-normal">
-                  ({previewUrls.length} {previewUrls.length === 1 ? "foto" : "fotos"})
+                  ({imageItems.length} {imageItems.length === 1 ? "foto" : "fotos"})
                 </span>
               )}
             </label>
@@ -559,34 +609,69 @@ export const VehiclesAdmin = () => {
               id="vehicle-image-input"
             />
 
-            {previewUrls.length > 0 && (
-              <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
-                {previewUrls.map((url, index) => (
-                  <div
-                    key={index}
-                    className="relative group rounded-xl overflow-hidden border border-border bg-muted aspect-[4/3]"
-                  >
-                    <img
-                      src={url}
-                      alt={`Vista previa ${index + 1}`}
-                      className="w-full h-full object-cover"
-                    />
-                    {index === 0 && (
-                      <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-xs font-medium">
-                        Portada
-                      </div>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeImage(index)}
-                      className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors opacity-100 sm:opacity-0 sm:group-hover:opacity-100"
-                      title="Quitar foto"
+            {imageItems.length > 0 && (
+              <>
+                <p className="mb-3 text-xs text-muted-foreground">
+                  Arrastra las fotos para cambiar el orden. La primera será la portada.
+                </p>
+                <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 mb-3">
+                  {imageItems.map((image, index) => (
+                    <div
+                      key={image.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDraggedImageIndex(index);
+                        e.dataTransfer.effectAllowed = "move";
+                        e.dataTransfer.setData("text/plain", String(index));
+                      }}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = "move";
+                      }}
+                      onDrop={(e) => handleImageDrop(e, index)}
+                      onDragEnd={() => setDraggedImageIndex(null)}
+                      className={`relative group rounded-xl overflow-hidden border border-border bg-muted aspect-[4/3] cursor-grab active:cursor-grabbing ${
+                        draggedImageIndex === index ? "opacity-50 ring-2 ring-primary" : ""
+                      }`}
                     >
-                      <X size={16} />
-                    </button>
-                  </div>
-                ))}
-              </div>
+                      <img
+                        src={image.url}
+                        alt={`Vista previa ${index + 1}`}
+                        className="w-full h-full object-cover"
+                      />
+                      {index === 0 && (
+                        <div className="absolute top-2 left-2 px-2 py-0.5 rounded-md bg-primary text-primary-foreground text-xs font-medium">
+                          Portada
+                        </div>
+                      )}
+                      <div
+                        className="absolute top-2 right-11 rounded-full bg-black/60 p-1.5 text-white"
+                        title="Arrastra para cambiar el orden"
+                        aria-hidden="true"
+                      >
+                        <GripVertical size={16} />
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeImage(index)}
+                        className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                        title="Quitar foto"
+                      >
+                        <X size={16} />
+                      </button>
+                      {index > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => moveImageToCover(index)}
+                          className="absolute bottom-2 left-1/2 -translate-x-1/2 whitespace-nowrap rounded-full bg-black/70 px-3 py-1.5 text-xs font-medium text-white hover:bg-primary transition-colors"
+                        >
+                          Usar de portada
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </>
             )}
 
             <label
@@ -606,7 +691,7 @@ export const VehiclesAdmin = () => {
 
             {uploadingImages && (
               <p className="text-xs text-muted-foreground mt-2 flex items-center gap-2">
-                <ImageIcon size={14} className="animate-pulse" /> Subiendo {imageFiles.length} foto(s)...
+                <ImageIcon size={14} className="animate-pulse" /> Subiendo {imageItems.filter((image) => image.file).length} foto(s)...
               </p>
             )}
           </div>
