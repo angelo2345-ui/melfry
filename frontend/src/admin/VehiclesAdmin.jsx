@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency } from "../lib/format";
+import { scheduleAtNextLocalMidnight } from "../lib/schedule";
 import { useCurrency } from "../context/CurrencyContext";
 import {
   Card,
@@ -30,7 +31,7 @@ import {
 const CATEGORIES = ["Sedán", "SUV", "Compacto", "Eléctrico", "Deportivo", "Camioneta"];
 const TRANSMISSIONS = ["Automática", "Manual"];
 const FUELS = ["Gasolina", "Diésel", "Eléctrico", "Híbrido"];
-const STATUSES = ["disponible", "rentado", "mantenimiento"];
+const STATUSES = ["disponible", "mantenimiento"];
 
 const statusColor = {
   disponible: "green",
@@ -97,23 +98,39 @@ export const VehiclesAdmin = () => {
       return;
     }
 
-    const { data, error: fetchError } = await supabase
-      .from("vehicles")
-      .select("*")
-      .order("featured", { ascending: false })
-      .order("created_at", { ascending: false });
+    const [{ data, error: fetchError }, { data: availability, error: availabilityError }] =
+      await Promise.all([
+        supabase
+          .from("vehicles")
+          .select("*")
+          .order("featured", { ascending: false })
+          .order("created_at", { ascending: false }),
+        supabase.rpc("get_vehicle_availability"),
+      ]);
 
     if (fetchError) {
       setError(fetchError.message);
       setVehicles([]);
+    } else if (availabilityError) {
+      setError(`No se pudo calcular la disponibilidad: ${availabilityError.message}`);
+      setVehicles([]);
     } else {
-      setVehicles(data || []);
+      const statusByVehicle = new Map(
+        (availability || []).map((item) => [item.vehicle_id, item.status])
+      );
+      setVehicles(
+        (data || []).map((vehicle) => ({
+          ...vehicle,
+          status: statusByVehicle.get(vehicle.id) || vehicle.status,
+        }))
+      );
     }
     setLoading(false);
   };
 
   useEffect(() => {
     loadVehicles();
+    return scheduleAtNextLocalMidnight(loadVehicles);
   }, []);
 
   const openCreate = () => {
@@ -145,7 +162,7 @@ export const VehiclesAdmin = () => {
       daily_rate: vehicle.daily_rate ?? "",
       weekly_rate: vehicle.weekly_rate ?? "",
       deposit: vehicle.deposit ?? "",
-      status: vehicle.status || "disponible",
+      status: vehicle.status === "mantenimiento" ? "mantenimiento" : "disponible",
       image_url: vehicle.image_url || "",
       images: existingImages,
       specs: Array.isArray(vehicle.specs) ? vehicle.specs.join(", ") : vehicle.specs || "",
@@ -562,6 +579,9 @@ export const VehiclesAdmin = () => {
               ))}
             </Select>
           </div>
+          <p className="text-xs text-muted-foreground -mt-2">
+            El estado “Rentado” se calcula automáticamente según las fechas de las reservas.
+          </p>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input

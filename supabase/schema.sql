@@ -156,6 +156,38 @@ drop policy if exists "payments_admin_all" on public.payments;
 create policy "payments_admin_all" on public.payments
   for all to authenticated using (true) with check (true);
 
+-- Disponibilidad pública calculada por fecha sin exponer datos de clientes o reservas.
+create or replace function public.get_vehicle_availability()
+returns table(vehicle_id uuid, status text)
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  with santo_domingo_today as (
+    select (now() at time zone 'America/Santo_Domingo')::date as today
+  )
+  select
+    v.id,
+    case
+      when v.status = 'mantenimiento' then 'mantenimiento'
+      when exists (
+        select 1
+        from public.reservations r
+        where r.vehicle_id = v.id
+          and r.status in ('confirmada', 'activa')
+          and r.start_date <= santo_domingo_today.today
+          and r.end_date >= santo_domingo_today.today
+      ) then 'rentado'
+      else 'disponible'
+    end as status
+  from public.vehicles v
+  cross join santo_domingo_today;
+$$;
+
+revoke all on function public.get_vehicle_availability() from public;
+grant execute on function public.get_vehicle_availability() to anon, authenticated;
+
 -- ------------------------------------------------------------
 -- ALMACENAMIENTO DE IMÁGENES (Supabase Storage)
 -- Bucket público "vehicles" para las fotos de la flota.

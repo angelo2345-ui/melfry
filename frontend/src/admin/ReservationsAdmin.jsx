@@ -105,15 +105,15 @@ export const ReservationsAdmin = () => {
     setForm((f) => ({ ...f, vehicle_id: id, daily_rate: v ? v.daily_rate ?? "" : f.daily_rate }));
   };
 
-  // Best-effort: sincroniza el estado del vehículo según la reserva
-  const syncVehicleStatus = async (vehicleId, status) => {
+  // El estado rentado se calcula desde las fechas; el campo guarda solo disponibilidad/mantenimiento.
+  const syncVehicleStatus = async (vehicleId) => {
     if (!vehicleId || !supabase) return;
     try {
-      if (status === "confirmada" || status === "activa") {
-        await supabase.from("vehicles").update({ status: "rentado" }).eq("id", vehicleId);
-      } else if (status === "finalizada" || status === "cancelada") {
-        await supabase.from("vehicles").update({ status: "disponible" }).eq("id", vehicleId);
-      }
+      await supabase
+        .from("vehicles")
+        .update({ status: "disponible" })
+        .eq("id", vehicleId)
+        .neq("status", "mantenimiento");
     } catch (e) {
       // no bloquea el flujo principal
     }
@@ -170,7 +170,10 @@ export const ReservationsAdmin = () => {
       setSaving(false);
       return;
     }
-    await syncVehicleStatus(payload.vehicle_id, payload.status);
+    await syncVehicleStatus(payload.vehicle_id);
+    if (editing && editing.vehicle_id !== payload.vehicle_id) {
+      await syncVehicleStatus(editing.vehicle_id);
+    }
     setSaving(false);
     setModalOpen(false);
     load();

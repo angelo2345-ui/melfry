@@ -19,6 +19,7 @@ import {
 import { supabase } from "../lib/supabase";
 import { formatCurrency, formatDate } from "../lib/format";
 import { useCurrency } from "../context/CurrencyContext";
+import { scheduleAtNextLocalMidnight } from "../lib/schedule";
 import { Card, PageHeader, Badge, Spinner, ErrorText, EmptyState } from "./components/AdminUI";
 
 const STATUS_COLORS = {
@@ -96,22 +97,31 @@ export const Dashboard = () => {
       try {
         setLoading(true);
         setError("");
-        const [vehiclesRes, customersRes, reservationsRes, paymentsRes] = await Promise.all([
+        const [vehiclesRes, customersRes, reservationsRes, paymentsRes, availabilityRes] = await Promise.all([
           supabase.from("vehicles").select("*"),
           supabase.from("customers").select("id", { count: "exact", head: true }),
           supabase
             .from("reservations")
             .select("*, vehicles(brand, model), customers(full_name)"),
           supabase.from("payments").select("*"),
+          supabase.rpc("get_vehicle_availability"),
         ]);
 
-        const failed = [vehiclesRes, customersRes, reservationsRes, paymentsRes].find(
+        const failed = [vehiclesRes, customersRes, reservationsRes, paymentsRes, availabilityRes].find(
           (r) => r.error
         );
         if (failed) throw new Error(failed.error.message);
         if (!active) return;
 
-        setVehicles(vehiclesRes.data || []);
+        const statusByVehicle = new Map(
+          (availabilityRes.data || []).map((item) => [item.vehicle_id, item.status])
+        );
+        setVehicles(
+          (vehiclesRes.data || []).map((vehicle) => ({
+            ...vehicle,
+            status: statusByVehicle.get(vehicle.id) || vehicle.status,
+          }))
+        );
         setCustomerCount(customersRes.count || 0);
         setReservations(reservationsRes.data || []);
         setPayments(paymentsRes.data || []);
@@ -123,8 +133,10 @@ export const Dashboard = () => {
     };
 
     load();
+    const cancelDailyRefresh = scheduleAtNextLocalMidnight(load);
     return () => {
       active = false;
+      cancelDailyRefresh();
     };
   }, []);
 
