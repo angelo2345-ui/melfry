@@ -1,5 +1,5 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
-import { Plus, Pencil, Trash2, CreditCard } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Plus, Pencil, Trash2, CreditCard, ExternalLink, Upload } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency, formatDate, todayISO } from "../lib/format";
 import { useCurrency } from "../context/CurrencyContext";
@@ -19,6 +19,9 @@ import {
 
 const METHODS = ["efectivo", "transferencia", "tarjeta"];
 const TYPES = ["abono", "total", "reembolso"];
+const RECEIPT_BUCKET = "payment-receipts";
+const MAX_RECEIPT_SIZE = 5 * 1024 * 1024;
+const RECEIPT_MIME_TYPES = ["image/jpeg", "image/png", "image/webp"];
 
 const METHOD_COLORS = {
   efectivo: "green",
@@ -49,6 +52,16 @@ export const PaymentsAdmin = () => {
   const [editing, setEditing] = useState(null);
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
+  const [receiptFile, setReceiptFile] = useState(null);
+  const [receiptPreview, setReceiptPreview] = useState("");
+  const receiptInputRef = useRef(null);
+
+  useEffect(
+    () => () => {
+      if (receiptPreview) URL.revokeObjectURL(receiptPreview);
+    },
+    [receiptPreview]
+  );
 
   const load = useCallback(async () => {
     if (!supabase) {
@@ -62,8 +75,23 @@ export const PaymentsAdmin = () => {
       .from("payments")
       .select("*, reservations(total, status, customers(full_name), vehicles(brand, model))")
       .order("payment_date", { ascending: false });
-    if (err) setError(err.message);
-    else setPayments(data || []);
+    if (err) {
+      setError(err.message);
+    } else {
+      const withReceiptUrls = await Promise.all(
+        (data || []).map(async (payment) => {
+          if (!payment.receipt_path) return payment;
+          const { data: signed, error: signedError } = await supabase.storage
+            .from(RECEIPT_BUCKET)
+            .createSignedUrl(payment.receipt_path, 60 * 60);
+          return {
+            ...payment,
+            receipt_url: signedError ? null : signed?.signedUrl || null,
+          };
+        })
+      );
+      setPayments(withReceiptUrls);
+    }
     setLoading(false);
   }, []);
 
@@ -116,6 +144,35 @@ export const PaymentsAdmin = () => {
 
   const setField = (field) => (e) => setForm((f) => ({ ...f, [field]: e.target.value }));
 
+  const clearReceipt = () => {
+    setReceiptFile(null);
+    setReceiptPreview("");
+    if (receiptInputRef.current) receiptInputRef.current.value = "";
+  };
+
+  const handleMethodChange = (e) => {
+    const method = e.target.value;
+    setForm((current) => ({ ...current, method }));
+    if (method !== "transferencia") clearReceipt();
+  };
+
+  const handleReceiptSelect = (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    if (!RECEIPT_MIME_TYPES.includes(file.type)) {
+      setError("El comprobante debe ser una imagen JPG, PNG o WebP.");
+      return;
+    }
+    if (file.size > MAX_RECEIPT_SIZE) {
+      setError("La imagen del comprobante no puede superar 5 MB.");
+      return;
+    }
+    setError("");
+    setReceiptFile(file);
+    setReceiptPreview(URL.createObjectURL(file));
+  };
+
   const handleReservationChange = (e) => {
     const id = e.target.value;
     setForm((f) => {
@@ -131,6 +188,7 @@ export const PaymentsAdmin = () => {
   const openCreate = () => {
     setEditing(null);
     setForm(emptyForm);
+    clearReceipt();
     setError("");
     setModalOpen(true);
   };
@@ -146,6 +204,7 @@ export const PaymentsAdmin = () => {
       payment_date: p.payment_date || todayISO(),
       notes: p.notes || "",
     });
+    clearReceipt();
     setError("");
     setModalOpen(true);
   };
@@ -153,8 +212,39 @@ export const PaymentsAdmin = () => {
   const handleSubmit = async (e) => {
     e.preventDefault();
     if (!supabase) return;
+    if (
+      form.method === "transferencia" &&
+      !receiptFile &&
+      !editing?.receipt_path
+    ) {
+      setError("Adjunta la foto del comprobante para registrar una transferencia.");
+      return;
+    }
     setSaving(true);
     setError("");
+
+    let uploadedReceiptPath = null;
+    if (form.method === "transferencia" && receiptFile) {
+      const safeName = receiptFile.name.replace(/[^\w.-]/g, "_");
+      uploadedReceiptPath = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}-${safeName}`;
+      const { error: uploadError } = await supabase.storage
+        .from(RECEIPT_BUCKET)
+        .upload(uploadedReceiptPath, receiptFile, {
+          cacheControl: "3600",
+          contentType: receiptFile.type,
+          upsert: false,
+        });
+      if (uploadError) {
+        setError(`No se pudo subir el comprobante: ${uploadError.message}`);
+        setSaving(false);
+        return;
+      }
+    }
+
+    const receiptPath =
+      form.method === "transferencia"
+        ? uploadedReceiptPath || editing?.receipt_path || null
+        : null;
     const payload = {
       reservation_id: form.reservation_id || null,
       amount: Number(form.amount) || 0,
@@ -164,18 +254,29 @@ export const PaymentsAdmin = () => {
       reference: form.reference || null,
       payment_date: form.payment_date || todayISO(),
       notes: form.notes || null,
+      receipt_path: receiptPath,
     };
     const query = editing
       ? supabase.from("payments").update(payload).eq("id", editing.id)
       : supabase.from("payments").insert(payload);
     const { error: err } = await query;
     if (err) {
+      if (uploadedReceiptPath) {
+        await supabase.storage.from(RECEIPT_BUCKET).remove([uploadedReceiptPath]);
+      }
       setError(err.message);
       setSaving(false);
       return;
     }
+    if (editing?.receipt_path && editing.receipt_path !== receiptPath) {
+      const { error: removeError } = await supabase.storage
+        .from(RECEIPT_BUCKET)
+        .remove([editing.receipt_path]);
+      if (removeError) setError(`El pago se guardó, pero no se pudo eliminar el comprobante anterior: ${removeError.message}`);
+    }
     setSaving(false);
     setModalOpen(false);
+    clearReceipt();
     load();
   };
 
@@ -183,8 +284,17 @@ export const PaymentsAdmin = () => {
     if (!supabase) return;
     if (!window.confirm("¿Eliminar este pago?")) return;
     const { error: err } = await supabase.from("payments").delete().eq("id", p.id);
-    if (err) setError(err.message);
-    else load();
+    if (err) {
+      setError(err.message);
+    } else {
+      if (p.receipt_path) {
+        const { error: removeError } = await supabase.storage
+          .from(RECEIPT_BUCKET)
+          .remove([p.receipt_path]);
+        if (removeError) setError(`El pago se eliminó, pero no se pudo eliminar el comprobante: ${removeError.message}`);
+      }
+      load();
+    }
   };
 
   return (
@@ -251,6 +361,7 @@ export const PaymentsAdmin = () => {
                   <th className="px-4 py-3 font-medium">Método</th>
                   <th className="px-4 py-3 font-medium">Tipo</th>
                   <th className="px-4 py-3 font-medium">Referencia</th>
+                  <th className="px-4 py-3 font-medium">Comprobante</th>
                   <th className="px-4 py-3 font-medium text-right">Acciones</th>
                 </tr>
               </thead>
@@ -272,6 +383,23 @@ export const PaymentsAdmin = () => {
                     </td>
                     <td className="px-4 py-3 text-foreground/80 capitalize">{p.type || "—"}</td>
                     <td className="px-4 py-3 text-muted-foreground">{p.reference || "—"}</td>
+                    <td className="px-4 py-3">
+                      {p.receipt_url ? (
+                        <a
+                          href={p.receipt_url}
+                          target="_blank"
+                          rel="noreferrer"
+                          className="inline-flex items-center gap-1 text-primary hover:underline"
+                        >
+                          <ExternalLink size={14} />
+                          Ver foto
+                        </a>
+                      ) : p.receipt_path ? (
+                        <span className="text-xs text-muted-foreground">No disponible</span>
+                      ) : (
+                        "—"
+                      )}
+                    </td>
                     <td className="px-4 py-3">
                       <div className="flex items-center justify-end gap-1">
                         <button
@@ -351,7 +479,7 @@ export const PaymentsAdmin = () => {
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Select label="Método" value={form.method} onChange={setField("method")}>
+            <Select label="Método" value={form.method} onChange={handleMethodChange}>
               {METHODS.map((m) => (
                 <option key={m} value={m}>
                   {m}
@@ -372,6 +500,43 @@ export const PaymentsAdmin = () => {
               placeholder="Ej: #1234"
             />
           </div>
+
+          {form.method === "transferencia" && (
+            <div className="space-y-2">
+              <label className="block text-sm font-medium text-foreground/80">
+                Foto del comprobante{" "}
+                {!editing?.receipt_path && <span className="text-destructive">*</span>}
+              </label>
+              <input
+                ref={receiptInputRef}
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                required={!editing?.receipt_path}
+                onChange={handleReceiptSelect}
+                className="block w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary hover:file:bg-primary/20"
+              />
+              <p className="text-xs text-muted-foreground">
+                JPG, PNG o WebP. Máximo 5 MB. El comprobante solo lo puede consultar el administrador.
+              </p>
+              {receiptPreview ? (
+                <img
+                  src={receiptPreview}
+                  alt="Vista previa del comprobante"
+                  className="max-h-56 max-w-full rounded-xl border border-border object-contain"
+                />
+              ) : editing?.receipt_url ? (
+                <a
+                  href={editing.receipt_url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-sm text-primary hover:underline"
+                >
+                  <ExternalLink size={14} />
+                  Ver comprobante actual
+                </a>
+              ) : null}
+            </div>
+          )}
 
           <Textarea label="Notas" rows="3" value={form.notes} onChange={setField("notes")} />
         </form>

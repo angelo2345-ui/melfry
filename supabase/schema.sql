@@ -78,9 +78,12 @@ create table if not exists public.payments (
   type           text not null default 'abono',    -- abono | total | reembolso
   reference      text,
   payment_date   date not null default current_date,
+  receipt_path   text,
   notes          text,
   created_at     timestamptz default now()
 );
+alter table public.payments
+  add column if not exists receipt_path text;
 
 -- ------------------------------------------------------------
 -- MIGRACIÓN DE MONEDA: convertir datos existentes de DOP a USD
@@ -212,6 +215,35 @@ drop policy if exists "vehicles_images_admin_delete" on storage.objects;
 create policy "vehicles_images_admin_delete" on storage.objects
   for delete to authenticated
   using (bucket_id = 'vehicles');
+
+-- Bucket privado para comprobantes de pago (solo admin autenticado).
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values (
+  'payment-receipts',
+  'payment-receipts',
+  false,
+  5242880,
+  array['image/jpeg', 'image/png', 'image/webp']
+)
+on conflict (id) do update
+set public = false,
+    file_size_limit = 5242880,
+    allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];
+
+drop policy if exists "payment_receipts_admin_read" on storage.objects;
+create policy "payment_receipts_admin_read" on storage.objects
+  for select to authenticated
+  using (bucket_id = 'payment-receipts');
+
+drop policy if exists "payment_receipts_admin_upload" on storage.objects;
+create policy "payment_receipts_admin_upload" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'payment-receipts');
+
+drop policy if exists "payment_receipts_admin_delete" on storage.objects;
+create policy "payment_receipts_admin_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'payment-receipts');
 
 -- ------------------------------------------------------------
 -- DATOS INICIALES DE LA FLOTA (se insertan solo si la tabla está vacía)
