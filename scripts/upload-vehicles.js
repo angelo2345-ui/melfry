@@ -63,9 +63,10 @@ const VEHICLE_MAP = {
   "toyota corrolla se 2021": { brand: "Toyota", model: "Corolla SE", year: 2021, category: "Sedán" },
 };
 
-function pickFirstImage(folder) {
-  const files = fs.readdirSync(folder).filter((f) => /\.(jpg|jpeg|png|webp|avif)$/i);
-  return files.length ? path.join(folder, files[0]) : null;
+function listImages(folder) {
+  return fs.readdirSync(folder)
+    .filter((f) => /\.(jpg|jpeg|png|webp|avif)$/i)
+    .map((f) => path.join(folder, f));
 }
 
 async function uploadImage(filePath) {
@@ -110,15 +111,20 @@ async function main() {
     }
 
     const folderPath = path.join(VEHICLES_DIR, folderName);
-    const imagePath = pickFirstImage(folderPath);
-    if (!imagePath) {
+    const imagePaths = listImages(folderPath);
+    if (imagePaths.length === 0) {
       console.warn(`⚠ Sin imágenes en: ${folderName}`);
       continue;
     }
 
     try {
-      console.log(`Subiendo imagen: ${path.basename(imagePath)}`);
-      const imageUrl = await uploadImage(imagePath);
+      console.log(`Subiendo ${imagePaths.length} imagen(es) de ${folderName}`);
+      const imageUrls = [];
+      for (const imgPath of imagePaths) {
+        console.log(`  - ${path.basename(imgPath)}`);
+        const url = await uploadImage(imgPath);
+        imageUrls.push(url);
+      }
 
       const rates = RATES[meta.category] || RATES["Sedán"];
 
@@ -134,7 +140,8 @@ async function main() {
         weekly_rate: rates.weekly,
         deposit: rates.deposit,
         status: "disponible",
-        image_url: imageUrl,
+        image_url: imageUrls[0],
+        images: imageUrls,
         specs: ["Aire acondicionado", "Bluetooth", "Cámara de reversa"],
         featured: true,
       };
@@ -145,7 +152,7 @@ async function main() {
         continue;
       }
 
-      console.log(`✓ Creado: ${meta.brand} ${meta.model} ${meta.year} (${meta.category})`);
+      console.log(`✓ Creado: ${meta.brand} ${meta.model} ${meta.year} (${meta.category}) — ${imageUrls.length} fotos`);
     } catch (err) {
       console.error(`✗ Error en ${folderName}: ${err.message}`);
     }

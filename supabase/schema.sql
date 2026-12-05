@@ -23,6 +23,7 @@ create table if not exists public.vehicles (
   deposit      numeric(12,2) default 0,
   status       text not null default 'disponible', -- disponible | rentado | mantenimiento
   image_url    text,
+  images       text[] default '{}',                -- galería de fotos (URLs públicas de Storage)
   specs        text[] default '{}',
   featured     boolean default false,
   created_at   timestamptz default now()
@@ -169,3 +170,10 @@ begin
        ARRAY['Autonomía 420 km', 'Carga rápida', 'Autopilot', 'Cero emisiones'], false);
   end if;
 end $$;
+
+-- ------------------------------------------------------------
+-- MIGRACIÓN: agregar columna de galería de imágenes
+-- Ejecutar si la tabla vehicles ya existía antes de esta actualización.
+-- ------------------------------------------------------------
+alter table public.vehicles
+  add column if not exists images text[] default '{}';

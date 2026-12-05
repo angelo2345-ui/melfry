@@ -17,6 +17,8 @@ const statusStyle = {
 
 export const VehicleCard = ({ vehicle, onViewDetails }) => {
   const available = vehicle.status === "disponible";
+  const coverImage =
+    (Array.isArray(vehicle.images) && vehicle.images[0]) || vehicle.image_url;
 
   const handleConsult = () => {
     const msg = `Hola, estoy interesado en rentar el ${vehicle.brand} ${vehicle.model} ${vehicle.year}. ¿Está disponible?`;
@@ -28,7 +30,7 @@ export const VehicleCard = ({ vehicle, onViewDetails }) => {
       {/* Imagen */}
       <div className="relative overflow-hidden aspect-[4/3]">
         <img
-          src={vehicle.image_url}
+          src={coverImage}
           alt={`${vehicle.brand} ${vehicle.model}`}
           className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-500"
         />

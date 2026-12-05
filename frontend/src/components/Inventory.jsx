@@ -9,6 +9,7 @@ export const Inventory = () => {
   const [selectedCategory, setSelectedCategory] = useState("Todos");
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedVehicle, setSelectedVehicle] = useState(null);
+  const [activeImageIndex, setActiveImageIndex] = useState(0);
   const { vehicles, loading, error } = useVehicles();
 
   const filteredVehicles = vehicles.filter((vehicle) => {
@@ -92,7 +93,14 @@ export const Inventory = () => {
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-8">
               {filteredVehicles.map((vehicle) => (
-                <VehicleCard key={vehicle.id} vehicle={vehicle} onViewDetails={setSelectedVehicle} />
+                <VehicleCard
+                  key={vehicle.id}
+                  vehicle={vehicle}
+                  onViewDetails={(v) => {
+                    setActiveImageIndex(0);
+                    setSelectedVehicle(v);
+                  }}
+                />
               ))}
             </div>
 
@@ -126,7 +134,11 @@ export const Inventory = () => {
           >
             <div className="relative">
               <img
-                src={selectedVehicle.image_url}
+                src={
+                  (Array.isArray(selectedVehicle.images) &&
+                    selectedVehicle.images[activeImageIndex]) ||
+                  selectedVehicle.image_url
+                }
                 alt={`${selectedVehicle.brand} ${selectedVehicle.model}`}
                 className="w-full h-80 object-cover rounded-t-2xl"
               />
@@ -136,6 +148,22 @@ export const Inventory = () => {
               >
                 ✕
               </button>
+              {Array.isArray(selectedVehicle.images) &&
+                selectedVehicle.images.length > 1 && (
+                  <div className="absolute bottom-3 left-1/2 -translate-x-1/2 flex gap-2">
+                    {selectedVehicle.images.map((_, idx) => (
+                      <button
+                        key={idx}
+                        onClick={() => setActiveImageIndex(idx)}
+                        className={`w-2.5 h-2.5 rounded-full transition-colors ${
+                          idx === activeImageIndex
+                            ? "bg-orange-500"
+                            : "bg-white/50 hover:bg-white/80"
+                        }`}
+                      />
+                    ))}
+                  </div>
+                )}
             </div>
 
             <div className="p-8">
