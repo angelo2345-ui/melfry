@@ -14,8 +14,8 @@ export const Hero = () => {
       {/* Background Image with Overlay */}
       <div className="absolute inset-0 z-0">
         <img
-          src="https://images.pexels.com/photos/6732612/pexels-photo-6732612.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940"
-          alt="Luxury Car Showroom"
+          src="/mclaren-p1-02.avif"
+          alt="McLaren P1 deportivo"
           className="w-full h-full object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-r from-black via-black/80 to-transparent"></div>
