@@ -21,6 +21,7 @@ create table if not exists public.vehicles (
   daily_rate   numeric(12,2) not null default 0,
   weekly_rate  numeric(12,2),
   deposit      numeric(12,2) default 0,
+  currency_code text not null default 'USD',
   status       text not null default 'disponible', -- disponible | rentado | mantenimiento
   image_url    text,
   images       text[] default '{}',                -- galería de fotos (URLs públicas de Storage)
@@ -57,6 +58,7 @@ create table if not exists public.reservations (
   days            int generated always as (greatest(end_date - start_date, 0)) stored,
   daily_rate      numeric(12,2) not null default 0,
   total           numeric(12,2) not null default 0,
+  currency_code   text not null default 'USD',
   status          text not null default 'pendiente', -- pendiente | confirmada | activa | finalizada | cancelada
   pickup_location text,
   return_location text,
@@ -71,6 +73,7 @@ create table if not exists public.payments (
   id             uuid primary key default gen_random_uuid(),
   reservation_id uuid references public.reservations(id) on delete cascade,
   amount         numeric(12,2) not null default 0,
+  currency_code  text not null default 'USD',
   method         text not null default 'efectivo', -- efectivo | transferencia | tarjeta
   type           text not null default 'abono',    -- abono | total | reembolso
   reference      text,
@@ -78,6 +81,43 @@ create table if not exists public.payments (
   notes          text,
   created_at     timestamptz default now()
 );
+
+-- ------------------------------------------------------------
+-- MIGRACIÓN DE MONEDA: convertir datos existentes de DOP a USD
+-- Tasa editable: RD$60.00 por US$1.00. Mantener sincronizada con
+-- frontend/src/config/currency.js. Las filas nuevas usan USD.
+-- ------------------------------------------------------------
+alter table public.vehicles
+  add column if not exists currency_code text;
+alter table public.reservations
+  add column if not exists currency_code text;
+alter table public.payments
+  add column if not exists currency_code text;
+
+update public.vehicles
+set daily_rate = round(daily_rate / 60.00, 2),
+    weekly_rate = case when weekly_rate is null then null else round(weekly_rate / 60.00, 2) end,
+    deposit = case when deposit is null then null else round(deposit / 60.00, 2) end,
+    currency_code = 'USD'
+where currency_code is null;
+
+update public.reservations
+set daily_rate = round(daily_rate / 60.00, 2),
+    total = round(total / 60.00, 2),
+    currency_code = 'USD'
+where currency_code is null;
+
+update public.payments
+set amount = round(amount / 60.00, 2),
+    currency_code = 'USD'
+where currency_code is null;
+
+alter table public.vehicles alter column currency_code set default 'USD';
+alter table public.vehicles alter column currency_code set not null;
+alter table public.reservations alter column currency_code set default 'USD';
+alter table public.reservations alter column currency_code set not null;
+alter table public.payments alter column currency_code set default 'USD';
+alter table public.payments alter column currency_code set not null;
 
 -- ------------------------------------------------------------
 -- ÍNDICES
@@ -148,24 +188,24 @@ do $$
 begin
   if (select count(*) from public.vehicles) = 0 then
     insert into public.vehicles
-      (brand, model, year, category, transmission, fuel, seats, daily_rate, weekly_rate, deposit, status, image_url, specs, featured)
+      (brand, model, year, category, transmission, fuel, seats, daily_rate, weekly_rate, deposit, currency_code, status, image_url, specs, featured)
     values
-      ('Toyota', 'Corolla', 2022, 'Sedán', 'Automática', 'Gasolina', 5, 3500, 21000, 5000, 'disponible',
+      ('Toyota', 'Corolla', 2022, 'Sedán', 'Automática', 'Gasolina', 5, 58.33, 350, 83.33, 'USD', 'disponible',
        'https://images.pexels.com/photos/170811/pexels-photo-170811.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940',
        ARRAY['Aire acondicionado', 'Bluetooth', 'Cámara de reversa', 'Excelente consumo'], true),
-      ('Hyundai', 'Tucson', 2023, 'SUV', 'Automática', 'Gasolina', 5, 5200, 31000, 8000, 'disponible',
+      ('Hyundai', 'Tucson', 2023, 'SUV', 'Automática', 'Gasolina', 5, 86.67, 516.67, 133.33, 'USD', 'disponible',
        'https://images.pexels.com/photos/116675/pexels-photo-116675.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940',
        ARRAY['7 pasajeros opcional', 'Pantalla táctil', 'Control crucero', 'Maletero amplio'], true),
-      ('Kia', 'Rio', 2021, 'Compacto', 'Automática', 'Gasolina', 5, 2800, 17000, 4000, 'disponible',
+      ('Kia', 'Rio', 2021, 'Compacto', 'Automática', 'Gasolina', 5, 46.67, 283.33, 66.67, 'USD', 'disponible',
        'https://images.pexels.com/photos/337909/pexels-photo-337909.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940',
        ARRAY['Sistema Eco', 'Aire digital', 'Cristales eléctricos', 'Bajo consumo'], true),
-      ('Honda', 'CR-V', 2022, 'SUV', 'Automática', 'Gasolina', 5, 5500, 33000, 8000, 'disponible',
+      ('Honda', 'CR-V', 2022, 'SUV', 'Automática', 'Gasolina', 5, 91.67, 550, 133.33, 'USD', 'disponible',
        'https://images.pexels.com/photos/6732612/pexels-photo-6732612.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940',
        ARRAY['Cuero', 'Techo panorámico', 'Cámara 360°', 'Sensores de parqueo'], false),
-      ('Mercedes-Benz', 'C-Class', 2021, 'Sedán', 'Automática', 'Gasolina', 5, 7500, 45000, 12000, 'disponible',
+      ('Mercedes-Benz', 'C-Class', 2021, 'Sedán', 'Automática', 'Gasolina', 5, 125, 750, 200, 'USD', 'disponible',
        'https://images.pexels.com/photos/3894049/pexels-photo-3894049.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940',
        ARRAY['Interior de lujo', 'Navegación GPS', 'Asientos eléctricos', 'Sonido premium'], true),
-      ('Tesla', 'Model 3', 2023, 'Eléctrico', 'Automática', 'Eléctrico', 5, 9000, 54000, 15000, 'mantenimiento',
+      ('Tesla', 'Model 3', 2023, 'Eléctrico', 'Automática', 'Eléctrico', 5, 150, 900, 250, 'USD', 'mantenimiento',
        'https://images.pexels.com/photos/1280560/pexels-photo-1280560.jpeg?auto=compress&cs=tinysrgb&dpr=2&h=650&w=940',
        ARRAY['Autonomía 420 km', 'Carga rápida', 'Autopilot', 'Cero emisiones'], false);
   end if;

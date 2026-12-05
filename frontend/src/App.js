@@ -1,6 +1,7 @@
 import React from "react";
 import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
 import { AuthProvider } from "./context/AuthContext";
+import { CurrencyProvider } from "./context/CurrencyContext";
 import { ProtectedRoute } from "./admin/ProtectedRoute";
 import { AdminLayout } from "./admin/AdminLayout";
 import { AdminLogin } from "./admin/AdminLogin";
@@ -13,9 +14,10 @@ import { PublicSite } from "./pages/PublicSite";
 
 function App() {
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <Routes>
+    <CurrencyProvider>
+      <AuthProvider>
+        <BrowserRouter>
+          <Routes>
           {/* Sitio público */}
           <Route path="/" element={<PublicSite />} />
 
@@ -40,9 +42,10 @@ function App() {
           </Route>
 
           <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </BrowserRouter>
-    </AuthProvider>
+          </Routes>
+        </BrowserRouter>
+      </AuthProvider>
+    </CurrencyProvider>
   );
 }
 

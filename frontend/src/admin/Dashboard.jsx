@@ -18,6 +18,7 @@ import {
 } from "recharts";
 import { supabase } from "../lib/supabase";
 import { formatCurrency, formatDate } from "../lib/format";
+import { useCurrency } from "../context/CurrencyContext";
 import { Card, PageHeader, Badge, Spinner, ErrorText, EmptyState } from "./components/AdminUI";
 
 const STATUS_COLORS = {
@@ -75,6 +76,7 @@ const buildMonthlyData = (payments) => {
 };
 
 export const Dashboard = () => {
+  const { currency } = useCurrency();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
   const [vehicles, setVehicles] = useState([]);
@@ -210,13 +212,13 @@ export const Dashboard = () => {
         <MetricCard
           icon={DollarSign}
           label="Ingresos cobrados"
-          value={formatCurrency(collected)}
+          value={formatCurrency(collected, currency)}
           hint="Pagos netos (restando reembolsos)"
         />
         <MetricCard
           icon={Wallet}
           label="Saldo pendiente por cobrar"
-          value={formatCurrency(pendingBalance)}
+          value={formatCurrency(pendingBalance, currency)}
           hint="Reservas no canceladas"
         />
       </div>
@@ -252,7 +254,7 @@ export const Dashboard = () => {
                         {formatDate(r.start_date)} → {formatDate(r.end_date)}
                       </td>
                       <td className="px-2 py-3 text-foreground text-right whitespace-nowrap">
-                        {formatCurrency(r.total)}
+                        {formatCurrency(r.total, currency)}
                       </td>
                       <td className="px-2 py-3">
                         <Badge color={STATUS_COLORS[r.status] || "gray"}>
@@ -276,7 +278,13 @@ export const Dashboard = () => {
                 <BarChart data={monthlyData}>
                   <CartesianGrid strokeDasharray="3 3" stroke="var(--border)" vertical={false} />
                   <XAxis dataKey="label" stroke="var(--muted-foreground)" tickLine={false} axisLine={false} />
-                  <YAxis stroke="var(--muted-foreground)" tickLine={false} axisLine={false} width={70} />
+                  <YAxis
+                    stroke="var(--muted-foreground)"
+                    tickLine={false}
+                    axisLine={false}
+                    width={90}
+                    tickFormatter={(value) => formatCurrency(value, currency)}
+                  />
                   <Tooltip
                     cursor={{ fill: "rgba(249,115,22,0.08)" }}
                     contentStyle={{
@@ -286,7 +294,7 @@ export const Dashboard = () => {
                       color: "#fff",
                     }}
                     labelStyle={{ color: "var(--muted-foreground)" }}
-                    formatter={(value) => [formatCurrency(value), "Ingresos"]}
+                    formatter={(value) => [formatCurrency(value, currency), "Ingresos"]}
                   />
                   <Bar dataKey="total" fill="var(--primary)" radius={[6, 6, 0, 0]} />
                 </BarChart>

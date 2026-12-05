@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, CreditCard } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency, formatDate, todayISO } from "../lib/format";
+import { useCurrency } from "../context/CurrencyContext";
 import {
   Card,
   PageHeader,
@@ -39,6 +40,7 @@ const emptyForm = {
 const signedAmount = (p) => (p.type === "reembolso" ? -Number(p.amount || 0) : Number(p.amount || 0));
 
 export const PaymentsAdmin = () => {
+  const { currency } = useCurrency();
   const [payments, setPayments] = useState([]);
   const [reservations, setReservations] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -103,7 +105,7 @@ export const PaymentsAdmin = () => {
   const reservationLabel = (r) => {
     const customer = r.customers?.full_name || "Sin cliente";
     const vehicle = r.vehicles ? `${r.vehicles.brand} ${r.vehicles.model}` : "Sin vehículo";
-    return `${customer} — ${vehicle} (${formatCurrency(r.total)})`;
+    return `${customer} — ${vehicle} (${formatCurrency(r.total, currency)})`;
   };
 
   const pendingFor = (reservationId) => {
@@ -156,6 +158,7 @@ export const PaymentsAdmin = () => {
     const payload = {
       reservation_id: form.reservation_id || null,
       amount: Number(form.amount) || 0,
+      currency_code: "USD",
       method: form.method,
       type: form.type,
       reference: form.reference || null,
@@ -204,7 +207,7 @@ export const PaymentsAdmin = () => {
           <div className="p-6 flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Total cobrado</p>
-              <p className="text-2xl font-bold text-foreground mt-1">{formatCurrency(totalCobrado)}</p>
+              <p className="text-2xl font-bold text-foreground mt-1">{formatCurrency(totalCobrado, currency)}</p>
             </div>
             <div className="p-3 rounded-xl bg-success/15 text-success">
               <CreditCard size={22} />
@@ -215,7 +218,7 @@ export const PaymentsAdmin = () => {
           <div className="p-6 flex items-center justify-between">
             <div>
               <p className="text-sm text-muted-foreground">Pendiente por cobrar</p>
-              <p className="text-2xl font-bold text-foreground mt-1">{formatCurrency(totalPendiente)}</p>
+              <p className="text-2xl font-bold text-foreground mt-1">{formatCurrency(totalPendiente, currency)}</p>
             </div>
             <div className="p-3 rounded-xl bg-primary/15 text-primary">
               <CreditCard size={22} />
@@ -263,7 +266,7 @@ export const PaymentsAdmin = () => {
                           : ""}
                       </div>
                     </td>
-                    <td className="px-4 py-3 text-foreground font-medium">{formatCurrency(p.amount)}</td>
+                    <td className="px-4 py-3 text-foreground font-medium">{formatCurrency(p.amount, currency)}</td>
                     <td className="px-4 py-3">
                       {p.method ? <Badge color={METHOD_COLORS[p.method] || "gray"}>{p.method}</Badge> : "—"}
                     </td>
@@ -324,13 +327,13 @@ export const PaymentsAdmin = () => {
 
           {form.reservation_id && (
             <p className="text-xs text-muted-foreground">
-              Saldo pendiente: <span className="text-primary">{formatCurrency(pendingFor(form.reservation_id))}</span>
+              Saldo pendiente: <span className="text-primary">{formatCurrency(pendingFor(form.reservation_id), currency)}</span>
             </p>
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <Input
-              label="Monto"
+              label="Monto (USD)"
               type="number"
               min="0"
               step="0.01"

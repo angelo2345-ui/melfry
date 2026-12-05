@@ -2,6 +2,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Plus, Pencil, Trash2, Search, Car, Upload, X, Image as ImageIcon } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency } from "../lib/format";
+import { useCurrency } from "../context/CurrencyContext";
 import {
   Card,
   PageHeader,
@@ -60,6 +61,7 @@ const toNumber = (value, fallback = null) => {
 };
 
 export const VehiclesAdmin = () => {
+  const { currency } = useCurrency();
   const [vehicles, setVehicles] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
@@ -237,6 +239,7 @@ export const VehiclesAdmin = () => {
       daily_rate: toNumber(form.daily_rate, 0),
       weekly_rate: toNumber(form.weekly_rate),
       deposit: toNumber(form.deposit),
+      currency_code: "USD",
       status: form.status,
       image_url: allImages[0] || form.image_url || null,
       images: allImages,
@@ -380,7 +383,7 @@ export const VehiclesAdmin = () => {
                     </td>
                     <td className="py-3 px-3 text-foreground/80">{v.transmission || "—"}</td>
                     <td className="py-3 px-3 text-primary font-medium">
-                      {formatCurrency(v.daily_rate)}
+                      {formatCurrency(v.daily_rate, currency)}
                     </td>
                     <td className="py-3 px-3">
                       <Badge color={statusColor[v.status] || "gray"}>
@@ -512,29 +515,29 @@ export const VehiclesAdmin = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label="Tarifa diaria (RD$)"
+              label="Tarifa diaria (USD)"
               required
               type="number"
               step="0.01"
               value={form.daily_rate}
               onChange={handleChange("daily_rate")}
-              placeholder="2500"
+              placeholder="60"
             />
             <Input
-              label="Tarifa semanal (RD$)"
+              label="Tarifa semanal (USD)"
               type="number"
               step="0.01"
               value={form.weekly_rate}
               onChange={handleChange("weekly_rate")}
-              placeholder="15000"
+              placeholder="360"
             />
             <Input
-              label="Depósito (RD$)"
+              label="Depósito (USD)"
               type="number"
               step="0.01"
               value={form.deposit}
               onChange={handleChange("deposit")}
-              placeholder="5000"
+              placeholder="100"
             />
           </div>
 

@@ -1,14 +1,18 @@
-// Utilidades de formato para Melfry Rent Car
+// Utilidades de formato. Los montos se almacenan en USD.
+import { USD_TO_DOP_RATE } from "../config/currency";
 
-const DOP = new Intl.NumberFormat("es-DO", {
-  style: "currency",
-  currency: "DOP",
+const MONEY_NUMBER = new Intl.NumberFormat("en-US", {
   minimumFractionDigits: 2,
   maximumFractionDigits: 2,
 });
 
-// Formatea un monto en pesos dominicanos (RD$)
-export const formatCurrency = (value) => DOP.format(Number(value) || 0);
+export const formatCurrency = (value, currency = "USD") => {
+  const amount = Number(value) || 0;
+  if (currency === "DOP") {
+    return `RD$${MONEY_NUMBER.format(amount * USD_TO_DOP_RATE)}`;
+  }
+  return `US$${MONEY_NUMBER.format(amount)}`;
+};
 
 // Formatea una fecha ISO (YYYY-MM-DD) a formato local corto
 export const formatDate = (value) => {

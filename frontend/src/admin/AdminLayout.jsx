@@ -10,8 +10,10 @@ import {
   Menu,
   X,
   ArrowUpRight,
+  ArrowLeftRight,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { useCurrency } from "../context/CurrencyContext";
 
 const navItems = [
   { to: "/admin/dashboard", label: "Dashboard", icon: LayoutDashboard },
@@ -23,6 +25,7 @@ const navItems = [
 
 export const AdminLayout = () => {
   const { user, signOut } = useAuth();
+  const { currency, toggleCurrency } = useCurrency();
   const navigate = useNavigate();
   const [mobileOpen, setMobileOpen] = useState(false);
   const email = user?.email || "Administrador";
@@ -117,6 +120,16 @@ export const AdminLayout = () => {
             <Menu size={22} />
           </button>
           <p className="text-sm text-muted-foreground capitalize">{today}</p>
+          <button
+            type="button"
+            onClick={toggleCurrency}
+            title={`Cambiar a ${currency === "USD" ? "pesos dominicanos" : "dólares estadounidenses"}`}
+            aria-label={`Cambiar moneda. Actual: ${currency === "USD" ? "dólares" : "pesos dominicanos"}`}
+            className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1.5 text-xs font-semibold text-foreground transition-colors hover:border-primary hover:text-primary"
+          >
+            <ArrowLeftRight size={14} />
+            {currency === "USD" ? "USD · US$" : "DOP · RD$"}
+          </button>
           <span className="ml-auto inline-flex items-center gap-2 rounded-full border border-border bg-card px-3 py-1 text-xs font-medium text-muted-foreground">
             <span className="h-1.5 w-1.5 rounded-full bg-success" />
             En línea

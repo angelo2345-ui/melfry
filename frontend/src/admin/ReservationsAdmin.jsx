@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { Plus, Pencil, Trash2, Search } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency, formatDate } from "../lib/format";
+import { useCurrency } from "../context/CurrencyContext";
 import {
   Card,
   PageHeader,
@@ -48,6 +49,7 @@ const calcDays = (start, end) => {
 };
 
 export const ReservationsAdmin = () => {
+  const { currency } = useCurrency();
   const [reservations, setReservations] = useState([]);
   const [vehicles, setVehicles] = useState([]);
   const [customers, setCustomers] = useState([]);
@@ -153,6 +155,7 @@ export const ReservationsAdmin = () => {
       end_date: form.end_date,
       daily_rate: Number(form.daily_rate) || 0,
       total,
+      currency_code: "USD",
       status: form.status,
       pickup_location: form.pickup_location || null,
       return_location: form.return_location || null,
@@ -276,8 +279,8 @@ export const ReservationsAdmin = () => {
                       {formatDate(r.start_date)} – {formatDate(r.end_date)}
                     </td>
                     <td className="px-4 py-3 text-foreground/80">{r.days}</td>
-                    <td className="px-4 py-3 text-foreground/80">{formatCurrency(r.daily_rate)}</td>
-                    <td className="px-4 py-3 text-foreground font-medium">{formatCurrency(r.total)}</td>
+                    <td className="px-4 py-3 text-foreground/80">{formatCurrency(r.daily_rate, currency)}</td>
+                    <td className="px-4 py-3 text-foreground font-medium">{formatCurrency(r.total, currency)}</td>
                     <td className="px-4 py-3">
                       <Badge color={STATUS_COLORS[r.status] || "gray"}>{r.status}</Badge>
                     </td>
@@ -363,7 +366,7 @@ export const ReservationsAdmin = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Input
-              label="Tarifa diaria"
+              label="Tarifa diaria (USD)"
               type="number"
               min="0"
               step="0.01"
@@ -372,7 +375,12 @@ export const ReservationsAdmin = () => {
               onChange={setField("daily_rate")}
             />
             <Input label="Días" value={days} disabled readOnly />
-            <Input label="Total" value={formatCurrency(total)} disabled readOnly />
+            <Input
+              label={`Total (${currency})`}
+              value={formatCurrency(total, currency)}
+              disabled
+              readOnly
+            />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">

@@ -36,14 +36,14 @@ const supabase = createClient(supabaseUrl, supabaseAnonKey, {
   auth: { persistSession: false },
 });
 
-// Tarifas por categoría (RD$)
+// Tarifas por categoría (USD)
 const RATES = {
-  "Sedán": { daily: 3500, weekly: 21000, deposit: 5000 },
-  "SUV": { daily: 5500, weekly: 33000, deposit: 8000 },
-  "Compacto": { daily: 2800, weekly: 17000, deposit: 4000 },
-  "Deportivo": { daily: 9000, weekly: 54000, deposit: 15000 },
-  "Camioneta": { daily: 7000, weekly: 42000, deposit: 10000 },
-  "Eléctrico": { daily: 9000, weekly: 54000, deposit: 15000 },
+  "Sedán": { daily: 58.33, weekly: 350, deposit: 83.33 },
+  "SUV": { daily: 91.67, weekly: 550, deposit: 133.33 },
+  "Compacto": { daily: 46.67, weekly: 283.33, deposit: 66.67 },
+  "Deportivo": { daily: 150, weekly: 900, deposit: 250 },
+  "Camioneta": { daily: 116.67, weekly: 700, deposit: 166.67 },
+  "Eléctrico": { daily: 150, weekly: 900, deposit: 250 },
 };
 
 // Mapeo manual de cada carpeta a (marca, modelo, año, categoría)
@@ -139,6 +139,7 @@ async function main() {
         daily_rate: rates.daily,
         weekly_rate: rates.weekly,
         deposit: rates.deposit,
+        currency_code: "USD",
         status: "disponible",
         image_url: imageUrls[0],
         images: imageUrls,
