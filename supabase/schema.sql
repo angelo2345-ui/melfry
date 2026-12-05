@@ -116,6 +116,31 @@ create policy "payments_admin_all" on public.payments
   for all to authenticated using (true) with check (true);
 
 -- ------------------------------------------------------------
+-- ALMACENAMIENTO DE IMÁGENES (Supabase Storage)
+-- Bucket público "vehicles" para las fotos de la flota.
+-- ------------------------------------------------------------
+insert into storage.buckets (id, name, public)
+values ('vehicles', 'vehicles', true)
+on conflict (id) do nothing;
+
+-- Público (anon): lectura de las fotos de los vehículos.
+drop policy if exists "vehicles_images_public_read" on storage.objects;
+create policy "vehicles_images_public_read" on storage.objects
+  for select to anon, authenticated
+  using (bucket_id = 'vehicles');
+
+-- Admin (authenticated): subir y eliminar imágenes.
+drop policy if exists "vehicles_images_admin_write" on storage.objects;
+create policy "vehicles_images_admin_write" on storage.objects
+  for insert to authenticated
+  with check (bucket_id = 'vehicles');
+
+drop policy if exists "vehicles_images_admin_delete" on storage.objects;
+create policy "vehicles_images_admin_delete" on storage.objects
+  for delete to authenticated
+  using (bucket_id = 'vehicles');
+
+-- ------------------------------------------------------------
 -- DATOS INICIALES DE LA FLOTA (se insertan solo si la tabla está vacía)
 -- ------------------------------------------------------------
 do $$

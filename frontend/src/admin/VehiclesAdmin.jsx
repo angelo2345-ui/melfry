@@ -1,5 +1,5 @@
-import React, { useState, useEffect } from "react";
-import { Plus, Pencil, Trash2, Search, Car } from "lucide-react";
+import React, { useState, useEffect, useRef } from "react";
+import { Plus, Pencil, Trash2, Search, Car, Upload, X, Image as ImageIcon } from "lucide-react";
 import { supabase } from "../lib/supabase";
 import { formatCurrency } from "../lib/format";
 import {
@@ -69,6 +69,10 @@ export const VehiclesAdmin = () => {
   const [form, setForm] = useState(emptyForm);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
+  const [imageFile, setImageFile] = useState(null);
+  const [uploadingImage, setUploadingImage] = useState(false);
+  const [previewUrl, setPreviewUrl] = useState("");
+  const fileInputRef = useRef(null);
 
   const loadVehicles = async () => {
     setLoading(true);
@@ -103,6 +107,9 @@ export const VehiclesAdmin = () => {
     setEditingId(null);
     setForm(emptyForm);
     setFormError("");
+    setImageFile(null);
+    setPreviewUrl("");
+    if (fileInputRef.current) fileInputRef.current.value = "";
     setModalOpen(true);
   };
 
@@ -126,7 +133,56 @@ export const VehiclesAdmin = () => {
       featured: Boolean(vehicle.featured),
     });
     setFormError("");
+    setImageFile(null);
+    setPreviewUrl(vehicle.image_url || "");
+    if (fileInputRef.current) fileInputRef.current.value = "";
     setModalOpen(true);
+  };
+
+  const handleImageSelect = (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    if (!file.type.startsWith("image/")) {
+      setFormError("El archivo seleccionado no es una imagen válida.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setFormError("La imagen no puede superar los 5 MB.");
+      return;
+    }
+
+    setImageFile(file);
+    setFormError("");
+    const reader = new FileReader();
+    reader.onload = () => setPreviewUrl(reader.result);
+    reader.readAsDataURL(file);
+  };
+
+  const removeImage = () => {
+    setImageFile(null);
+    setPreviewUrl("");
+    setForm((prev) => ({ ...prev, image_url: "" }));
+    if (fileInputRef.current) fileInputRef.current.value = "";
+  };
+
+  const uploadImage = async () => {
+    if (!imageFile) return form.image_url || null;
+
+    const ext = imageFile.name.split(".").pop();
+    const fileName = `${Date.now()}-${Math.random().toString(36).slice(2, 10)}.${ext}`;
+
+    const { error: uploadError } = await supabase.storage
+      .from("vehicles")
+      .upload(fileName, imageFile, {
+        cacheControl: "3600",
+        upsert: false,
+      });
+
+    if (uploadError) throw new Error(`No se pudo subir la imagen: ${uploadError.message}`);
+
+    const { data: urlData } = supabase.storage.from("vehicles").getPublicUrl(fileName);
+    return urlData.publicUrl;
   };
 
   const handleChange = (field) => (e) => {
@@ -138,6 +194,21 @@ export const VehiclesAdmin = () => {
     e.preventDefault();
     setFormError("");
     setSaving(true);
+
+    let imageUrl = form.image_url || null;
+    if (imageFile) {
+      setUploadingImage(true);
+      try {
+        imageUrl = await uploadImage();
+      } catch (err) {
+        setFormError(err.message);
+        setSaving(false);
+        setUploadingImage(false);
+        return;
+      } finally {
+        setUploadingImage(false);
+      }
+    }
 
     const payload = {
       brand: form.brand.trim(),
@@ -152,7 +223,7 @@ export const VehiclesAdmin = () => {
       weekly_rate: toNumber(form.weekly_rate),
       deposit: toNumber(form.deposit),
       status: form.status,
-      image_url: form.image_url.trim() || null,
+      image_url: imageUrl,
       specs: form.specs
         .split(",")
         .map((s) => s.trim())
@@ -447,12 +518,61 @@ export const VehiclesAdmin = () => {
             />
           </div>
 
-          <Input
-            label="URL de la foto"
-            value={form.image_url}
-            onChange={handleChange("image_url")}
-            placeholder="https://..."
-          />
+          <div>
+            <label className="block text-sm font-medium text-foreground/80 mb-2">
+              Foto del vehículo
+            </label>
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageSelect}
+              className="hidden"
+              id="vehicle-image-input"
+            />
+
+            {previewUrl ? (
+              <div className="relative group rounded-xl overflow-hidden border border-border bg-muted">
+                <img
+                  src={previewUrl}
+                  alt="Vista previa"
+                  className="w-full h-48 object-cover"
+                />
+                <button
+                  type="button"
+                  onClick={removeImage}
+                  className="absolute top-2 right-2 p-1.5 rounded-full bg-black/60 text-white hover:bg-black/80 transition-colors"
+                  title="Quitar foto"
+                >
+                  <X size={16} />
+                </button>
+                <div className="absolute bottom-2 left-2 px-2 py-1 rounded-md bg-black/60 text-white text-xs">
+                  {imageFile ? imageFile.name : "Foto actual"}
+                </div>
+              </div>
+            ) : (
+              <label
+                htmlFor="vehicle-image-input"
+                className="flex flex-col items-center justify-center h-40 rounded-xl border-2 border-dashed border-border bg-muted/50 cursor-pointer hover:border-primary hover:bg-muted transition-colors"
+              >
+                <div className="grid w-12 h-12 place-items-center rounded-full bg-primary/10 text-primary mb-3">
+                  <Upload size={22} />
+                </div>
+                <p className="text-sm text-foreground/80 font-medium">
+                  Haz clic para subir una foto
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  PNG, JPG o WebP — máximo 5 MB
+                </p>
+              </label>
+            )}
+
+            {uploadingImage && (
+              <p className="text-xs text-muted-foreground mt-2 flex items-center gap-2">
+                <ImageIcon size={14} className="animate-pulse" /> Subiendo imagen...
+              </p>
+            )}
+          </div>
 
           <Textarea
             label="Características"
