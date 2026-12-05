@@ -511,8 +511,8 @@ export const PaymentsAdmin = () => {
                 ref={receiptInputRef}
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
-                required={!editing?.receipt_path}
                 onChange={handleReceiptSelect}
+                aria-required={!editing?.receipt_path}
                 className="block w-full rounded-xl border border-border bg-background px-3 py-2 text-sm text-foreground file:mr-3 file:rounded-lg file:border-0 file:bg-primary/10 file:px-3 file:py-2 file:text-sm file:font-medium file:text-primary hover:file:bg-primary/20"
               />
               <p className="text-xs text-muted-foreground">
